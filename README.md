@@ -2,6 +2,8 @@
 
 Ansible role that installs and configures the [Fluxer](https://docs.fluxer.com/operator/linux-manual/) chat application on Debian 12+ or Ubuntu 22.04+, following the "Linux by hand" installation under systemd.
 
+[![Molecule](https://github.com/jershbytes/ansible-role_fuxer/actions/workflows/molecule.yml/badge.svg?branch=main)](https://github.com/jershbytes/ansible-role_fuxer/actions/workflows/molecule.yml)
+
 ## What this role does
 
 - Downloads the requested Fluxer release for the host architecture (`amd64` or `arm64`), verifies it against `checksums.txt`, and optionally verifies the checksum signature with cosign.
