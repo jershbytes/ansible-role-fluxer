@@ -8,3 +8,6 @@ venv/
 
 # The default root path for Ansible config files on the controller
 .ansible/
+
+# Local tool and cache data (mise, prek)
+var/
