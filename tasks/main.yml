@@ -1,0 +1,36 @@
+---
+- name: Run preflight checks
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Check whether the requested release is already installed
+  ansible.builtin.stat:
+    path: "{{ fluxer_release_dir }}"
+  register: fluxer_release_installed
+
+- name: Gather service facts
+  ansible.builtin.service_facts:
+
+- name: Record whether fluxerd was active before this run
+  ansible.builtin.set_fact:
+    fluxer_service_was_active: "{{ (ansible_facts.services['fluxerd.service'].state | default('')) == 'running' }}"
+
+- name: Download, verify and extract the release
+  ansible.builtin.import_tasks: release.yml
+  when: not fluxer_release_installed.stat.exists
+
+- name: Install runtime packages and configure PostgreSQL
+  ansible.builtin.import_tasks: packages.yml
+  when: not fluxer_release_installed.stat.exists
+
+- name: Create the Fluxer account and directories
+  ansible.builtin.import_tasks: account.yml
+
+- name: Move the release into place
+  ansible.builtin.import_tasks: release-install.yml
+  when: not fluxer_release_installed.stat.exists
+
+- name: Configure Fluxer
+  ansible.builtin.import_tasks: config.yml
+
+- name: Install and start the Fluxer service
+  ansible.builtin.import_tasks: service.yml

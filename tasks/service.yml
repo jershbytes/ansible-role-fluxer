@@ -1,0 +1,42 @@
+---
+- name: Install fluxerd systemd unit
+  ansible.builtin.copy:
+    src: "{{ fluxer_current_link }}/share/systemd/fluxerd.service"
+    dest: "{{ fluxer_unit_file }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Daemon reload
+    - Restart fluxerd
+
+- name: Flush handlers before starting fluxerd
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start fluxerd
+  ansible.builtin.systemd:
+    name: fluxerd
+    enabled: true
+    state: started
+
+- name: Print Fluxer setup token
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ fluxer_user }}"
+      - --
+      - "{{ fluxer_current_link }}/bin/fluxerd"
+      - setup-token
+  register: fluxer_setup_token
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: fluxer_setup_token.rc == 0
+  when: fluxer_show_setup_token | bool
+
+- name: Show Fluxer setup token
+  ansible.builtin.debug:
+    msg: "{{ fluxer_setup_token.stdout }}"
+  when: fluxer_show_setup_token | bool and not ansible_check_mode

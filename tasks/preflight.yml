@@ -1,0 +1,59 @@
+---
+- name: Assert fluxer_domain is set
+  ansible.builtin.assert:
+    that:
+      - fluxer_domain is string
+      - fluxer_domain | trim | length > 0
+      - fluxer_domain is not search('[\r\n]')
+    fail_msg: "fluxer_domain must be set to a non-empty single-line hostname."
+
+- name: Assert fluxer_version is valid
+  ansible.builtin.assert:
+    that:
+      - fluxer_version is string
+      - fluxer_version | length > 0
+      - fluxer_version is match('^[0-9A-Za-z][0-9A-Za-z._-]*$')
+    fail_msg: "fluxer_version must contain only letters, digits, '.', '_' or '-'."
+
+- name: Assert fluxer_settings is a mapping
+  ansible.builtin.assert:
+    that:
+      - fluxer_settings is mapping
+
+- name: Assert FLUXER_DOMAIN is not duplicated in fluxer_settings
+  ansible.builtin.assert:
+    that:
+      - "'FLUXER_DOMAIN' not in fluxer_settings"
+    fail_msg: "Set fluxer_domain instead of adding FLUXER_DOMAIN to fluxer_settings."
+
+- name: Assert fluxer_settings entries are valid environment variables
+  ansible.builtin.assert:
+    that:
+      - (item.key | string) is match('^[A-Z_][A-Z0-9_]*$')
+      - (item.value | string) is not search('[\r\n]')
+    fail_msg: "Invalid fluxer_settings entry '{{ item.key }}': keys must match ^[A-Z_][A-Z0-9_]*$ and values must be single-line."
+  loop: "{{ fluxer_settings | dict2items }}"
+
+- name: Assert supported operating system
+  ansible.builtin.assert:
+    that:
+      - (ansible_distribution == 'Debian' and (ansible_distribution_major_version | int) >= 12) or
+        (ansible_distribution == 'Ubuntu' and (ansible_distribution_major_version | int) >= 22)
+    fail_msg: "Fluxer requires Debian 12+ or Ubuntu 22.04+."
+
+- name: Determine package architecture
+  ansible.builtin.command:
+    cmd: dpkg --print-architecture
+  register: fluxer_dpkg_arch
+  changed_when: false
+  check_mode: false
+
+- name: Assert supported architecture
+  ansible.builtin.assert:
+    that:
+      - fluxer_dpkg_arch.stdout | trim in ['amd64', 'arm64']
+    fail_msg: "Fluxer releases are only available for amd64 and arm64."
+
+- name: Set release architecture fact
+  ansible.builtin.set_fact:
+    fluxer_arch: "{{ fluxer_dpkg_arch.stdout | trim }}"

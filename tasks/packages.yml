@@ -1,0 +1,46 @@
+---
+- name: Install Fluxer runtime packages
+  ansible.builtin.apt:
+    name: "{{ fluxer_runtime_packages }}"
+    state: present
+    install_recommends: false
+  when: fluxer_runtime_packages | length > 0
+
+- name: Disable and stop the distribution PostgreSQL service
+  ansible.builtin.systemd:
+    name: postgresql
+    state: stopped
+    enabled: false
+
+- name: Find installed PostgreSQL versions
+  ansible.builtin.find:
+    paths: /usr/lib/postgresql
+    file_type: directory
+  register: fluxer_pg_version_dirs
+
+- name: Assert a PostgreSQL version directory exists
+  ansible.builtin.assert:
+    that:
+      - fluxer_pg_version_dirs.files | length > 0
+    fail_msg: "No PostgreSQL version directory found under /usr/lib/postgresql."
+
+- name: Determine highest installed PostgreSQL major version
+  ansible.builtin.set_fact:
+    fluxer_pg_major: "{{ fluxer_pg_version_dirs.files | map(attribute='path') | map('basename') | map('int') | sort | last }}"
+
+- name: List manually installed packages
+  ansible.builtin.command:
+    argv:
+      - apt-mark
+      - showmanual
+  register: fluxer_pg_manual_check
+  changed_when: false
+
+- name: Mark the PostgreSQL package as manually installed
+  ansible.builtin.command:
+    argv:
+      - apt-mark
+      - manual
+      - "postgresql-{{ fluxer_pg_major }}"
+  changed_when: true
+  when: "('postgresql-' ~ fluxer_pg_major) not in fluxer_pg_manual_check.stdout_lines"

@@ -1,0 +1,16 @@
+---
+- name: Daemon reload
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart fluxerd
+  ansible.builtin.systemd:
+    name: fluxerd
+    state: restarted
+  when: fluxer_service_was_active | default(false) | bool
+
+- name: Reload fluxerd
+  ansible.builtin.systemd:
+    name: fluxerd
+    state: reloaded
+  when: fluxer_service_was_active | default(false) | bool

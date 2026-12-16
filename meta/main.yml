@@ -1,0 +1,20 @@
+---
+galaxy_info:
+  role_name: fluxer
+  author: Fluxer role maintainers
+  description: Install and configure the Fluxer chat application on Debian and Ubuntu.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+  galaxy_tags:
+    - fluxer
+    - chat
+dependencies: []

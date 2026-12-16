@@ -1,0 +1,16 @@
+---
+- name: Set extracted release ownership to root
+  ansible.builtin.file:
+    path: "{{ fluxer_extract_dir }}"
+    state: directory
+    owner: root
+    group: root
+    recurse: true
+
+- name: Move extracted release into the releases directory
+  ansible.builtin.command:
+    argv:
+      - mv
+      - "{{ fluxer_extract_dir }}"
+      - "{{ fluxer_release_dir }}"
+    creates: "{{ fluxer_release_dir }}"

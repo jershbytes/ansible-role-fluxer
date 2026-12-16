@@ -1,0 +1,53 @@
+---
+- name: Ensure Fluxer system group exists
+  ansible.builtin.group:
+    name: "{{ fluxer_group }}"
+    system: true
+    state: present
+
+- name: Ensure Fluxer system user exists
+  ansible.builtin.user:
+    name: "{{ fluxer_user }}"
+    group: "{{ fluxer_group }}"
+    system: true
+    home: "{{ fluxer_home }}"
+    create_home: false
+    shell: "{{ fluxer_shell }}"
+    state: present
+
+- name: Ensure Fluxer directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ fluxer_install_root }}"
+      owner: root
+      group: root
+      mode: "0755"
+    - path: "{{ fluxer_releases_dir }}"
+      owner: root
+      group: root
+      mode: "0755"
+    - path: "{{ fluxer_config_dir }}"
+      owner: root
+      group: "{{ fluxer_group }}"
+      mode: "0750"
+    - path: "{{ fluxer_config_dir }}/caddy.d"
+      owner: root
+      group: "{{ fluxer_group }}"
+      mode: "0750"
+    - path: "{{ fluxer_config_dir }}/caddy.d/sites"
+      owner: root
+      group: "{{ fluxer_group }}"
+      mode: "0750"
+    - path: "{{ fluxer_config_dir }}/certs"
+      owner: root
+      group: "{{ fluxer_group }}"
+      mode: "0750"
+    - path: "{{ fluxer_home }}"
+      owner: "{{ fluxer_user }}"
+      group: "{{ fluxer_group }}"
+      mode: "0750"

@@ -1,0 +1,17 @@
+---
+- name: Ensure current release symlink points to the requested version
+  ansible.builtin.file:
+    src: "releases/{{ fluxer_version }}"
+    dest: "{{ fluxer_current_link }}"
+    state: link
+    force: true
+  notify: Restart fluxerd
+
+- name: Write Fluxer environment file
+  ansible.builtin.template:
+    src: fluxer.env.j2
+    dest: "{{ fluxer_env_file }}"
+    owner: root
+    group: "{{ fluxer_group }}"
+    mode: "0640"
+  notify: Reload fluxerd

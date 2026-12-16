@@ -1,0 +1,34 @@
+---
+fluxer_version: "2026.1213.174433"
+fluxer_domain: ""
+fluxer_settings: {}
+fluxer_verify_cosign: false
+fluxer_show_setup_token: false
+
+fluxer_user: fluxer
+fluxer_group: fluxer
+fluxer_home: /var/lib/fluxer
+fluxer_shell: /usr/sbin/nologin
+
+fluxer_install_root: /opt/fluxer
+fluxer_releases_dir: "{{ fluxer_install_root }}/releases"
+fluxer_current_link: "{{ fluxer_install_root }}/current"
+fluxer_release_dir: "{{ fluxer_releases_dir }}/{{ fluxer_version }}"
+
+fluxer_config_dir: /etc/fluxer
+fluxer_env_file: "{{ fluxer_config_dir }}/fluxer.env"
+fluxer_unit_file: /etc/systemd/system/fluxerd.service
+
+fluxer_cache_dir: /var/cache/fluxer
+fluxer_release_cache_dir: "{{ fluxer_cache_dir }}/{{ fluxer_version }}"
+fluxer_extract_dir: "{{ fluxer_release_cache_dir }}/release"
+
+fluxer_release_base_url: "https://github.com/fluxerapp/fluxer/releases/download/fluxer-release%40{{ fluxer_version }}"
+fluxer_release_archive: "fluxer-{{ fluxer_version }}-linux-{{ fluxer_arch }}.tar.zst"
+fluxer_release_archive_path: "{{ fluxer_release_cache_dir }}/{{ fluxer_release_archive }}"
+fluxer_checksums_file: checksums.txt
+fluxer_checksums_path: "{{ fluxer_release_cache_dir }}/{{ fluxer_checksums_file }}"
+fluxer_checksums_bundle_file: checksums.txt.sigstore.json
+fluxer_checksums_bundle_path: "{{ fluxer_release_cache_dir }}/{{ fluxer_checksums_bundle_file }}"
+fluxer_cosign_certificate_identity: https://github.com/fluxerapp/fluxer/.github/workflows/release-image-set.yaml@refs/heads/main
+fluxer_cosign_certificate_oidc_issuer: https://token.actions.githubusercontent.com

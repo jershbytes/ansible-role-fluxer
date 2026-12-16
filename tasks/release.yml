@@ -1,0 +1,112 @@
+---
+- name: Update apt package cache
+  ansible.builtin.apt:
+    update_cache: true
+
+- name: Install prerequisite packages
+  ansible.builtin.apt:
+    name:
+      - zstd
+      - postgresql-common
+    state: present
+    install_recommends: false
+
+- name: Disable creation of the distribution PostgreSQL cluster
+  ansible.builtin.lineinfile:
+    path: /etc/postgresql-common/createcluster.conf
+    regexp: '^#?[[:space:]]*create_main_cluster[[:space:]]*=.*$'
+    line: create_main_cluster = false
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Ensure Fluxer release cache directory exists
+  ansible.builtin.file:
+    path: "{{ fluxer_release_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download Fluxer release files
+  ansible.builtin.get_url:
+    url: "{{ fluxer_release_base_url }}/{{ item }}"
+    dest: "{{ fluxer_release_cache_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+    force: true
+  loop:
+    - "{{ fluxer_release_archive }}"
+    - "{{ fluxer_checksums_file }}"
+    - "{{ fluxer_checksums_bundle_file }}"
+
+- name: Check that cosign is available
+  ansible.builtin.command:
+    cmd: which cosign
+  register: fluxer_cosign_lookup
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: fluxer_verify_cosign | bool
+
+- name: Assert cosign is installed when verification is enabled
+  ansible.builtin.assert:
+    that:
+      - fluxer_cosign_lookup.rc == 0
+    fail_msg: "fluxer_verify_cosign is true but cosign was not found in PATH."
+  when: fluxer_verify_cosign | bool
+
+- name: Verify checksums.txt with cosign
+  ansible.builtin.command:
+    argv:
+      - cosign
+      - verify-blob
+      - "{{ fluxer_checksums_file }}"
+      - --bundle
+      - "{{ fluxer_checksums_bundle_file }}"
+      - --certificate-identity
+      - "{{ fluxer_cosign_certificate_identity }}"
+      - --certificate-oidc-issuer
+      - "{{ fluxer_cosign_certificate_oidc_issuer }}"
+    chdir: "{{ fluxer_release_cache_dir }}"
+  changed_when: false
+  when: fluxer_verify_cosign | bool
+
+- name: Verify release archive against checksums.txt
+  ansible.builtin.command:
+    argv:
+      - sha256sum
+      - --ignore-missing
+      - -c
+      - "{{ fluxer_checksums_file }}"
+    chdir: "{{ fluxer_release_cache_dir }}"
+  changed_when: false
+
+- name: Ensure release extraction directory exists
+  ansible.builtin.file:
+    path: "{{ fluxer_extract_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Extract Fluxer release archive
+  ansible.builtin.command:
+    argv:
+      - tar
+      - --zstd
+      - -xf
+      - "{{ fluxer_release_archive_path }}"
+      - -C
+      - "{{ fluxer_extract_dir }}"
+    creates: "{{ fluxer_extract_dir }}/bin/fluxerd"
+
+- name: Read runtime package list from release
+  ansible.builtin.slurp:
+    src: "{{ fluxer_extract_dir }}/share/runtime-packages"
+  register: fluxer_runtime_packages_raw
+
+- name: Parse runtime package list
+  ansible.builtin.set_fact:
+    fluxer_runtime_packages: "{{ (fluxer_runtime_packages_raw.content | b64decode).split() }}"
