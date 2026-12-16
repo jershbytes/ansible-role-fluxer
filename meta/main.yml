@@ -1,5 +1,6 @@
 ---
 galaxy_info:
+  namespace: jershbytes
   role_name: fluxer
   author: Fluxer role maintainers
   description: Install and configure the Fluxer chat application on Debian and Ubuntu.

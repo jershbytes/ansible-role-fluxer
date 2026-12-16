@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track the Fluxer release version pinned in defaults/main.yml",
+      "managerFilePatterns": [
+        "/(^|/)defaults/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\r?\\n)fluxer_version:\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "fluxerapp/fluxer",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^fluxer-release@(?<version>.+)$",
+      "versioningTemplate": "semver"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    fluxer_domain: chat.example.test
+    fluxer_settings:
+      FLUXER_PUBLIC_SCHEME: http
+      FLUXER_PUBLIC_PORT: 80
+    fluxer_show_setup_token: false
+  tasks:
+    - name: Apply role under test
+      ansible.builtin.include_role:  # noqa: role-name[path]
+        name: "{{ playbook_dir }}/../.."

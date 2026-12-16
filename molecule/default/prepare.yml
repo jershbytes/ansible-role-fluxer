@@ -1,0 +1,14 @@
+---
+- name: Prepare
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Wait for systemd to complete initialization  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: systemctl is-system-running
+      register: fluxer_systemd_status
+      changed_when: false
+      until: fluxer_systemd_status.stdout in ['running', 'degraded']
+      retries: 30
+      delay: 2

@@ -1,0 +1,291 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    fluxer_domain: chat.example.test
+    fluxer_settings:
+      FLUXER_PUBLIC_SCHEME: http
+      FLUXER_PUBLIC_PORT: 80
+    fluxer_release_dir: "/opt/fluxer/releases/{{ fluxer_version }}"
+  tasks:
+    - name: Load fluxer_version from role defaults
+      ansible.builtin.set_fact:
+        fluxer_version: "{{ (lookup('file', playbook_dir ~ '/../../defaults/main.yml') | from_yaml).fluxer_version }}"
+
+    - name: Read fluxer group
+      ansible.builtin.getent:
+        database: group
+        key: fluxer
+
+    - name: Read fluxer user
+      ansible.builtin.getent:
+        database: passwd
+        key: fluxer
+
+    - name: Assert fluxer group and user exist with expected attributes
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.getent_group['fluxer'] is defined
+          - ansible_facts.getent_passwd['fluxer'] is defined
+          - ansible_facts.getent_passwd['fluxer'][2] == ansible_facts.getent_group['fluxer'][1]
+          - ansible_facts.getent_passwd['fluxer'][4] == '/var/lib/fluxer'
+          - ansible_facts.getent_passwd['fluxer'][5] == '/usr/sbin/nologin'
+        fail_msg: "fluxer user/group is missing or has unexpected attributes."
+
+    - name: Stat Fluxer directories
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop:
+        - path: /opt/fluxer
+          owner: root
+          group: root
+          mode: "0755"
+        - path: /opt/fluxer/releases
+          owner: root
+          group: root
+          mode: "0755"
+        - path: /etc/fluxer
+          owner: root
+          group: fluxer
+          mode: "0750"
+        - path: /etc/fluxer/caddy.d
+          owner: root
+          group: fluxer
+          mode: "0750"
+        - path: /etc/fluxer/caddy.d/sites
+          owner: root
+          group: fluxer
+          mode: "0750"
+        - path: /etc/fluxer/certs
+          owner: root
+          group: fluxer
+          mode: "0750"
+        - path: /var/lib/fluxer
+          owner: fluxer
+          group: fluxer
+          mode: "0750"
+      register: fluxer_dir_stats
+
+    - name: Assert Fluxer directories have documented owner, group and mode
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.isdir
+          - item.stat.pw_name == item.item.owner
+          - item.stat.gr_name == item.item.group
+          - item.stat.mode == item.item.mode
+        fail_msg: "Directory {{ item.item.path }} has unexpected owner/group/mode: {{ item.stat }}"
+      loop: "{{ fluxer_dir_stats.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+
+    - name: Stat the installed release
+      ansible.builtin.stat:
+        path: "{{ fluxer_release_dir }}"
+      register: fluxer_release_stat
+
+    - name: Stat release binaries and metadata
+      ansible.builtin.stat:
+        path: "{{ fluxer_release_dir }}/{{ item }}"
+      loop:
+        - bin/fluxerd
+        - share/runtime-packages
+        - share/systemd/fluxerd.service
+      register: fluxer_release_files
+
+    - name: Assert the release is installed
+      ansible.builtin.assert:
+        that:
+          - fluxer_release_stat.stat.exists
+          - fluxer_release_stat.stat.isdir
+          - fluxer_release_files.results | map(attribute='stat.exists') | min
+          - fluxer_release_files.results[0].stat.executable
+        fail_msg: "Release {{ fluxer_version }} is missing or incomplete."
+
+    - name: Read the current release symlink
+      ansible.builtin.command:
+        cmd: readlink /opt/fluxer/current
+      register: fluxer_current_link
+      changed_when: false
+
+    - name: Assert /opt/fluxer/current points at the requested release
+      ansible.builtin.assert:
+        that:
+          - fluxer_current_link.stdout == 'releases/' ~ fluxer_version
+        fail_msg: "/opt/fluxer/current points to {{ fluxer_current_link.stdout }}"
+
+    - name: Stat the Fluxer environment file
+      ansible.builtin.stat:
+        path: /etc/fluxer/fluxer.env
+      register: fluxer_env_stat
+
+    - name: Read the Fluxer environment file
+      ansible.builtin.slurp:
+        src: /etc/fluxer/fluxer.env
+      register: fluxer_env_raw
+
+    - name: Assert fluxer.env permissions and contents
+      ansible.builtin.assert:
+        that:
+          - fluxer_env_stat.stat.exists
+          - fluxer_env_stat.stat.isreg
+          - fluxer_env_stat.stat.pw_name == 'root'
+          - fluxer_env_stat.stat.gr_name == 'fluxer'
+          - fluxer_env_stat.stat.mode == '0640'
+          - ('FLUXER_DOMAIN=' ~ fluxer_domain) in (fluxer_env_raw.content | b64decode).splitlines()
+          - ('FLUXER_PUBLIC_SCHEME=' ~ fluxer_settings.FLUXER_PUBLIC_SCHEME) in (fluxer_env_raw.content | b64decode).splitlines()
+          - ('FLUXER_PUBLIC_PORT=' ~ fluxer_settings.FLUXER_PUBLIC_PORT) in (fluxer_env_raw.content | b64decode).splitlines()
+        fail_msg: "/etc/fluxer/fluxer.env has unexpected permissions or contents."
+
+    - name: Stat the fluxerd systemd unit
+      ansible.builtin.stat:
+        path: /etc/systemd/system/fluxerd.service
+      register: fluxer_unit_stat
+
+    - name: Stat the release systemd unit
+      ansible.builtin.stat:
+        path: "{{ fluxer_release_dir }}/share/systemd/fluxerd.service"
+      register: fluxer_release_unit_stat
+
+    - name: Assert the fluxerd unit is installed from the release
+      ansible.builtin.assert:
+        that:
+          - fluxer_unit_stat.stat.exists
+          - fluxer_unit_stat.stat.isreg
+          - fluxer_unit_stat.stat.pw_name == 'root'
+          - fluxer_unit_stat.stat.gr_name == 'root'
+          - fluxer_unit_stat.stat.mode == '0644'
+          - fluxer_unit_stat.stat.checksum == fluxer_release_unit_stat.stat.checksum
+        fail_msg: "/etc/systemd/system/fluxerd.service is missing or does not match the release."
+
+    - name: Wait for fluxerd to become active  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: systemctl is-active fluxerd
+      register: fluxer_service_active
+      changed_when: false
+      until: fluxer_service_active.stdout == 'active'
+      retries: 60
+      delay: 5
+
+    - name: Check fluxerd is enabled  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: systemctl is-enabled fluxerd
+      register: fluxer_service_enabled
+      changed_when: false
+
+    - name: Assert fluxerd is enabled and active
+      ansible.builtin.assert:
+        that:
+          - fluxer_service_active.stdout == 'active'
+          - fluxer_service_enabled.stdout == 'enabled'
+        fail_msg: "fluxerd is not enabled/active: active={{ fluxer_service_active.stdout }} enabled={{ fluxer_service_enabled.stdout }}"
+
+    - name: Get the fluxerd main PID  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: systemctl show -p MainPID --value fluxerd
+      register: fluxer_main_pid
+      changed_when: false
+
+    - name: Read the running fluxerd executable
+      ansible.builtin.command:
+        cmd: "readlink /proc/{{ fluxer_main_pid.stdout }}/exe"
+      register: fluxer_running_exe
+      changed_when: false
+
+    - name: Run fluxerd version as the fluxer user
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - fluxer
+          - --
+          - /opt/fluxer/current/bin/fluxerd
+          - version
+      register: fluxer_version_output
+      changed_when: false
+
+    - name: Assert the service is running the requested release
+      ansible.builtin.assert:
+        that:
+          - fluxer_running_exe.stdout == fluxer_release_dir ~ '/bin/fluxerd'
+          - fluxer_version_output.rc == 0
+          - "'Fluxer' in fluxer_version_output.stdout"
+        fail_msg: "fluxerd is running {{ fluxer_running_exe.stdout }}, expected {{ fluxer_release_dir }}/bin/fluxerd"
+
+    - name: Check the postgresql service state  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: "systemctl is-{{ item }} postgresql"
+      register: fluxer_pg_service_state
+      changed_when: false
+      failed_when: false
+      loop:
+        - active
+        - enabled
+
+    - name: Assert the postgresql service is stopped and disabled
+      ansible.builtin.assert:
+        that:
+          - fluxer_pg_service_state.results[0].stdout == 'inactive'
+          - fluxer_pg_service_state.results[1].stdout == 'disabled'
+        fail_msg: "postgresql service state is unexpected: {{ fluxer_pg_service_state.results | map(attribute='stdout') | list }}"
+
+    - name: Stat /etc/postgresql
+      ansible.builtin.stat:
+        path: /etc/postgresql
+      register: fluxer_pg_config_stat
+
+    - name: Find PostgreSQL cluster configuration directories
+      ansible.builtin.find:
+        paths: /etc/postgresql
+        file_type: directory
+        recurse: false
+      register: fluxer_pg_config_dirs
+      when: fluxer_pg_config_stat.stat.exists
+
+    - name: Assert no default PostgreSQL cluster was created
+      ansible.builtin.assert:
+        that:
+          - not fluxer_pg_config_stat.stat.exists or (fluxer_pg_config_dirs.files | length == 0)
+        fail_msg: "A PostgreSQL cluster configuration directory exists under /etc/postgresql."
+
+    - name: Read the release runtime package list
+      ansible.builtin.slurp:
+        src: "{{ fluxer_release_dir }}/share/runtime-packages"
+      register: fluxer_runtime_packages_raw
+
+    - name: Gather installed package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Assert all release runtime packages are installed
+      ansible.builtin.assert:
+        that:
+          - item in ansible_facts.packages
+        fail_msg: "Runtime package {{ item }} is not installed."
+      loop: "{{ (fluxer_runtime_packages_raw.content | b64decode).split() }}"
+
+    - name: Find installed PostgreSQL version directories
+      ansible.builtin.find:
+        paths: /usr/lib/postgresql
+        file_type: directory
+        recurse: false
+      register: fluxer_pg_version_dirs
+
+    - name: Determine highest installed PostgreSQL major version
+      ansible.builtin.set_fact:
+        fluxer_pg_major: "{{ fluxer_pg_version_dirs.files | map(attribute='path') | map('basename') | map('int') | sort | last }}"
+
+    - name: List manually installed packages
+      ansible.builtin.command:
+        cmd: apt-mark showmanual
+      register: fluxer_manual_packages
+      changed_when: false
+
+    - name: Assert the PostgreSQL major package is manually installed
+      ansible.builtin.assert:
+        that:
+          - ('postgresql-' ~ fluxer_pg_major) in fluxer_manual_packages.stdout_lines
+          - ('postgresql-' ~ fluxer_pg_major) in ansible_facts.packages
+        fail_msg: "postgresql-{{ fluxer_pg_major }} is not installed or not marked manual."

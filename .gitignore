@@ -1,0 +1,10 @@
+# Molecule
+molecule/**/.molecule/
+molecule/**/__pycache__/
+*.retry
+.pytest_cache/
+.venv/
+venv/
+
+# The default root path for Ansible config files on the controller
+.ansible/

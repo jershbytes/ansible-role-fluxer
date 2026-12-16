@@ -21,11 +21,51 @@ Releases are cached under `/var/cache/fluxer`. Old releases are kept in `/opt/fl
 - `cosign` on the target host only when `fluxer_verify_cosign` is `true`.
 - No external collections are required; the role uses only `ansible.builtin` modules.
 
+## Testing
+
+Molecule tests the role end to end in systemd-enabled Docker containers for Debian 12 and Ubuntu 24.04. The containers run privileged with `/sys/fs/cgroup` mounted and `/lib/systemd/systemd` as PID 1, so the Docker daemon must be usable by the current user and the containers must be able to reach GitHub and the distribution package repositories.
+
+The scenario uses the `geerlingguy/docker-debian12-ansible:latest` and `geerlingguy/docker-ubuntu2404-ansible:latest` images and configures the test instance with `FLUXER_PUBLIC_SCHEME=http` and `FLUXER_PUBLIC_PORT=80` so startup does not wait on ACME certificates.
+
+Prerequisites:
+
+- Docker
+- Molecule with the Docker driver (`molecule`, `molecule-plugins[docker]`)
+- `ansible-lint` and `yamllint`
+
+Run the full scenario (create, prepare, converge, idempotence, verify, destroy):
+
+```sh
+molecule test
+```
+
+You can also run Molecule through the project mise environment with `just molecule <command>`, for example `just molecule test`.
+
+Useful individual steps:
+
+```sh
+molecule converge    # create and configure the instances
+molecule verify      # run the verify.yml assertions
+molecule idempotence # re-run converge and assert no changes
+molecule destroy     # remove the containers
+```
+
+Lint the role and scenario:
+
+```sh
+ansible-lint .
+yamllint .
+```
+
+Molecule 26 removed the `molecule lint` subcommand; on older Molecule releases `molecule lint` runs the same checks.
+
+GitHub Actions runs the Molecule scenario for both platforms on pushes and pull requests (`.github/workflows/molecule.yml`), using Python 3.14 with pinned `ansible-core==2.22.1`, `molecule==26.12.0`, and `molecule-plugins[docker]==26.11.0`.
+
 ## Variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `fluxer_version` | `2026.1213.174433` | Fluxer release version to install. |
+| `fluxer_version` | See `defaults/main.yml` | Fluxer release version to install. |
 | `fluxer_domain` | `""` | Required. Public hostname (or IP address) for the instance; written as `FLUXER_DOMAIN`. |
 | `fluxer_settings` | `{}` | Extra `KEY: value` settings written to `/etc/fluxer/fluxer.env`. Keys must be valid environment variable names and values must be single-line. Do not include `FLUXER_DOMAIN`. |
 | `fluxer_verify_cosign` | `false` | When `true`, verify `checksums.txt` with `cosign verify-blob` before checksum verification. Fails if `cosign` is not installed. |
@@ -54,7 +94,6 @@ Releases are cached under `/var/cache/fluxer`. Old releases are kept in `/opt/fl
   become: true
   vars:
     fluxer_domain: chat.example.com
-    fluxer_version: "2026.1213.174433"
     fluxer_settings:
       FLUXER_EMAIL_FROM_EMAIL: "noreply@example.com"
   roles:
