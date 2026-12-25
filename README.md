@@ -1,8 +1,9 @@
-# fluxer
-
-Ansible role that installs and configures the [Fluxer](https://docs.fluxer.com/operator/linux-manual/) chat application on Debian 12+ or Ubuntu 22.04+, following the "Linux by hand" installation under systemd.
+# ansible-role-fluxer
 
 [![Molecule](https://github.com/jershbytes/ansible-role_fuxer/actions/workflows/molecule.yml/badge.svg?branch=main)](https://github.com/jershbytes/ansible-role_fuxer/actions/workflows/molecule.yml)
+[![pre-commit](https://github.com/jershbytes/ansible-role-fluxer/actions/workflows/pre-commit.yml/badge.svg)](https://github.com/jershbytes/ansible-role-fluxer/actions/workflows/pre-commit.yml)
+
+Ansible role that installs and configures the [Fluxer](https://docs.fluxer.com/operator/linux-manual/) chat application on Debian 12+ or Ubuntu 22.04+, following the "Linux by hand" installation under systemd.
 
 ## What this role does
 
